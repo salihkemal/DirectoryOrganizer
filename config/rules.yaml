@@ -1,0 +1,26 @@
+# Kural katmanı (F1-A) bu dosyayı okur. Şema F1-A'da kesinleşecek; aşağısı başlangıç taslağı.
+# Hedef yolları settings.yaml'daki targets altında olmalıdır.
+
+courses:
+  # Ders kodu → klasör. name boşsa klasör adı sadece kod olur.
+  ENF1180: {name: Programming Languages, aliases: []}
+  BLM2611: {name: Lojik Devreler, aliases: [lojik, boole, karnaugh]}
+  BLM2011: {name: "", aliases: []}
+  CENG222: {name: "", aliases: []}
+  NYP: {name: Nesneye Yönelik Programlama, aliases: [nyp]}
+  OPT: {name: Optimizasyon Teknikleri, aliases: [optimizasyon, optimization]}
+  DIF: {name: Diferansiyel Denklemler, aliases: [diferansiyel, differential, ode, laplace]}
+
+extensions:
+  appimage: ~/Apps
+  deb: ~/Apps
+  ttf: ~/.local/share/fonts
+  otf: ~/.local/share/fonts
+
+patterns:
+  - name: whatsapp_image
+    match: '^WhatsApp (Image|Video) (?P<year>\d{4})-\d{2}-\d{2}'
+    target: ~/Pictures/WhatsApp/{year}
+  - name: phone_camera
+    match: '^(?P<year>20\d{2})\d{4}_\d{6}'
+    target: ~/Pictures/Telefon/{year}

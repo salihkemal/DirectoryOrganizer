@@ -1,0 +1,75 @@
+# directoryOrganizer ana ayarları.
+# Kişisel kopya için: ~/.config/directory-organizer/settings.yaml (bu dosyayı oraya kopyala).
+
+watch_dir: ~/Downloads
+review_dir: ~/Downloads/_İncele
+journal_path: ~/.local/share/directory-organizer/journal.sqlite3
+
+thresholds:
+  auto_move: 0.85   # bu ve üstü: otomatik taşı
+  suggest: 0.50     # bu ile auto_move arası: öneri kuyruğu; altı: _İncele
+
+watcher:
+  stable_seconds: 5     # dosya boyutu bu kadar süre değişmezse indirme bitti sayılır
+  settle_seconds: 30    # bitişten sonra kullanıcı dosyayı açabilsin diye bekleme
+
+extract:
+  max_text_chars: 6000
+  pdf_pages: 2
+
+# Çalışma sırası. F0'da hiçbiri yok; F1'de eklenecek.
+classifiers: [rules, semantic, llm]
+
+# İzinli hedef klasörler. Sınıflandırıcılar sadece bunlara (veya
+# children_are_targets olanların alt klasörlerine) taşıma önerebilir.
+targets:
+  - path: ~/Documents/Okul
+    label: Okul
+    children_are_targets: true
+    description: Ders başına bir alt klasör (ders kodu ve adı)
+  - path: ~/Documents/İş Başvuruları
+    label: İş Başvuruları
+    description: İş ilanları, başvuru belgeleri, Work and Travel
+  - path: ~/Documents/Kişisel
+    label: Kişisel
+    description: Öğrenci belgesi, kimlik, resmi belgeler. Hassas; LLM'e gönderilmez.
+  - path: ~/Documents/Belgeler
+    label: Belgeler
+    description: Kategorisi belirsiz genel belgeler
+  - path: ~/Pictures/WhatsApp
+    label: WhatsApp
+    children_are_targets: true
+    description: Yıla göre alt klasör
+  - path: ~/Pictures/Telefon
+    label: Telefon
+    children_are_targets: true
+    description: Telefon kamerası fotoğrafları, yıla göre
+  - path: ~/Pictures/Screenshots
+    label: Ekran görüntüleri
+  - path: ~/Pictures/Tasarım
+    label: Tasarım
+    description: Logo, afiş, tasarım çıktıları
+  - path: ~/Projeler
+    label: Projeler
+    children_are_targets: true
+  - path: ~/Apps
+    label: Uygulamalar
+    description: AppImage ve kurulum dosyaları
+  - path: ~/.local/share/fonts
+    label: Fontlar
+  - path: ~/Arşiv
+    label: Arşiv
+    children_are_targets: true
+    description: Yıla göre eski dosyalar
+
+# Sınıflandırıcıya özel bölümler (şemalarını F1'de ilgili modül belirler).
+semantic:
+  text_model: intfloat/multilingual-e5-small
+  image_model: ViT-B-32
+  device: auto
+
+llm:
+  host: http://127.0.0.1:11434
+  model: qwen2.5:3b
+  keep_alive: 2m
+  timeout_seconds: 60

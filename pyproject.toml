@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "directory-organizer"
+version = "0.1.0"
+description = "Downloads klasörüne inen dosyaları isme ve içeriğe göre doğru klasöre taşır. Tamamen local."
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml>=6",
+    "python-magic>=0.4.27",
+    "Pillow>=10",
+    "python-docx>=1.1",
+    "python-pptx>=1.0",
+]
+
+[project.optional-dependencies]
+watch = ["watchdog>=4"]
+semantic = ["sentence-transformers>=3", "open_clip_torch>=2.24", "torch>=2.3"]
+llm = []  # Ollama'ya standart kütüphane (urllib) ile bağlanılır
+dev = ["pytest>=8"]
+
+[project.scripts]
+organizer = "organizer.ui.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["organizer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

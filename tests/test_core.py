@@ -275,7 +275,8 @@ def test_execute_and_undo_roundtrip(settings, home):
     rec = j.recent_moves()
     assert {r.source for r in rec} == {"rules"} and len(rec) == 2
 
-    undo_batch(j, j.last_batches(1)[0])
+    assert moves[0].batch and moves[0].batch == j.last_batches(1)[0]
+    undo_batch(j, moves[0].batch)
     assert (dl / "a.html").exists() and (dl / "a_files/s.css").exists()
     assert not (home / "Documents/Belgeler/a (2).html").exists()
     assert j.last_batches(1) == []

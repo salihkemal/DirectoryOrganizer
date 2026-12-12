@@ -29,6 +29,7 @@ class MoveError(RuntimeError):
 class PlannedMove:
     src: Path
     dst: Path
+    batch: str | None = None  # gerçek taşımada journal batch id'si; undo_batch() ile geri alınır
 
 
 def _with_index(name: str, n: int, is_dir: bool) -> str:
@@ -109,6 +110,7 @@ def execute(
     done: list[PlannedMove] = []
     try:
         for mv in moves:
+            mv.batch = batch
             _move_no_replace(mv.src, mv.dst)
             done.append(mv)
             journal.record_move(

@@ -64,6 +64,7 @@ class ExtractSettings:
     max_parse_bytes: int = 64 * 1024 * 1024   # bundan büyük office/text dosyası parse edilmez
     hash_max_bytes: int = 1024 * 1024 * 1024  # bundan büyük dosyanın hash'i alınmaz
     dir_scan_limit: int = 5000                # klasör türü tespitinde bakılacak en fazla öğe
+    ocr: bool = True                          # taranmış PDF'lerde metni tesseract ile çıkar
 
 
 @dataclass

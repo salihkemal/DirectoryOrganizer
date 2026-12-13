@@ -1,26 +1,388 @@
-# Kural katmanı (F1-A) bu dosyayı okur. Şema F1-A'da kesinleşecek; aşağısı başlangıç taslağı.
-# Hedef yolları settings.yaml'daki targets altında olmalıdır.
+# Kural katmanı (classifiers/rules.py) bu dosyayı okur. Sınıflandırıcı yüklenirken
+# doğrulanır; hatalı yapı ValueError ile raporlanır ("organizer scan" çıktısında görünür).
+#
+# Genel kurallar:
+# - Hedef yolları settings.yaml'daki `targets` altında olmalıdır (bir hedef veya
+#   children_are_targets=True olan bir hedefin doğrudan alt klasörü). İzinsiz hedefler
+#   sessizce atlanır.
+# - Eşleştirme Türkçe'ye duyarlı katlanmış (fold) metin üzerinde yapılır:
+#   "OPTİMİZASYON", "Optimizasyon", "optimizasyon" aynıdır; ç→c, ş→s, ı/İ→i.
+# - Anahtar kelimeler tam kelime olarak eşleşir. Sonuna `*` konursa Türkçe ek alabilir:
+#   "şartname*" → "şartnamesi", "şartnameler". `re:` ile başlayan ifade katlanmış
+#   (küçük harf, ASCII) metne uygulanan ham bir regex'tir.
+# - Güven eşikleri: >= 0.85 otomatik taşı, 0.50–0.85 öneri, < 0.50 inceleme.
 
+version: 1
+
+# Güven skorları (isteğe bağlı; yazılmayanlar için varsayılan kullanılır).
+scores:
+  code_in_name: 0.95      # ders kodu dosya/klasör adında
+  code_in_title: 0.90     # ders kodu belge başlığında
+  code_in_text: 0.90      # ders kodu metinde (birden çok kod varsa en sık geçen)
+  code_in_members: 0.90   # ders kodu arşiv içi dosya adlarında
+  code_ambiguous: 0.70    # metinde birden çok ders kodu var ve biri baskın değil
+  name_in_name: 0.90      # ders adının tamamı dosya adında ("Optimizasyon Teknikleri")
+  name_in_title: 0.90
+  name_in_text: 0.80
+  alias_in_name: 0.80     # sadece eşanlamlı ("karnaugh", "diferansiyel")
+  alias_in_title: 0.75
+  alias_in_text: 0.70
+  extension: 0.95
+  font_dir: 0.90
+  project_dir: 0.60       # pipeline proje/venv/sdk klasörlerini zaten öneriyle sınırlar
+
+# Ders klasörlerinin kökü. Hedef: <course_root>/<KOD> <Ad> (ad boşsa sadece <KOD>).
+# Dönem klasörüdür: her dönem başında güncelle (settings.yaml'daki Okul hedefiyle birlikte).
+# Kökte zaten "<KOD> ..." ile başlayan bir klasör varsa o kullanılır.
+course_root: ~/Documents/Okul/2_1
+
+# Ders kodu → ad, eşanlamlılar ve isteğe bağlı folder_of. folder_of: bu kod başka bir dersin
+# klasörünü paylaşır (aynı dersin farklı kodu, ya da bir dersin bölümü). Zincir yasak.
+# Ders kodu → ad ve eşanlamlılar. Kod harf+rakam ("ENF1180") veya sadece harf ("NYP")
+# olabilir. Harf+rakam kodlar arada ayraçla da eşleşir ("CENG 222", "ceng222_week1").
+# Sadece harften oluşan kodlar ad içinde büyük/küçük harf duyarsız, metin içinde ise
+# yalnızca BÜYÜK harfle yazılmışsa eşleşir (İngilizce "opt", "dif" kelimeleriyle
+# karışmasın diye).
 courses:
-  # Ders kodu → klasör. name boşsa klasör adı sadece kod olur.
-  ENF1180: {name: Programming Languages, aliases: []}
-  BLM2611: {name: Lojik Devreler, aliases: [lojik, boole, karnaugh]}
-  BLM2011: {name: "", aliases: []}
-  CENG222: {name: "", aliases: []}
-  NYP: {name: Nesneye Yönelik Programlama, aliases: [nyp]}
-  OPT: {name: Optimizasyon Teknikleri, aliases: [optimizasyon, optimization]}
-  DIF: {name: Diferansiyel Denklemler, aliases: [diferansiyel, differential, ode, laplace]}
+  ENF1180:
+    name: Programming Languages
+    aliases: []
+  BLM2611:
+    name: Lojik Devreler
+    aliases: [lojik, boole, karnaugh, quine]
+  BLM2011:
+    name: İstatistik ve Olasılık
+    aliases: [istatistik, olasılık, olasilik, probability]
+  CENG222:
+    # Aynı ders; slaytlar CENG222 koduyla geliyor.
+    name: ""
+    aliases: []
+    folder_of: BLM2011
+  NYP:
+    name: Nesneye Yönelik Programlama
+    aliases: []
+  BLM2642:
+    # Diferansiyel dersi iki bölümden oluşur: optimizasyon ve diferansiyel denklemler.
+    name: Diferansiyel Denklemler
+    aliases: []
+  OPT:
+    # BLM2642'nin optimizasyon bölümü
+    name: Optimizasyon Teknikleri
+    aliases: [optimizasyon, optimization]
+    folder_of: BLM2642
+  DIF:
+    # BLM2642'nin diferansiyel denklemler bölümü
+    name: Diferansiyel Denklemler
+    aliases: [diferansiyel, differential, ode, laplace]
+    folder_of: BLM2642
+  AYRIK:
+    # Kodu bilinmiyor; mevcut "Ayrik Matematik" klasörü "AYRIK" önekiyle bulunur.
+    name: Ayrık Matematik
+    aliases: [discrete mathematics, discrete math, ayrık yapılar]
 
+# Uzantı → sabit hedef (güven: scores.extension). Değer bir yol veya
+# {target: ..., confidence: ...} olabilir. Ders kodu/anahtar kelime eşleşmesi daha yüksek
+# güvenle gelirse o kazanır (ör. "BLM2611_notlar.txt" ders klasörüne gider).
 extensions:
   appimage: ~/Apps
-  deb: ~/Apps
+  deb: ~/Apps/kurulum
+  rpm: ~/Apps/kurulum
+  run: ~/Apps/kurulum
+  flatpakref: ~/Apps/kurulum
   ttf: ~/.local/share/fonts
   otf: ~/.local/share/fonts
+  woff: ~/.local/share/fonts
+  woff2: ~/.local/share/fonts
+  # Düz metin not: sadece öneri; adında konu ipucu olanlar notlar_ros kalıbıyla taşınır
+  txt: {target: ~/Documents/Notlar, confidence: 0.60}
+  md: {target: ~/Documents/Notlar, confidence: 0.60}
+  # Videolar: sadece öneri; WhatsApp/telefon/webcam kalıpları daha yüksek güvenle ezer
+  mp4: {target: ~/Videos/Kayitlar, confidence: 0.60}
+  mkv: {target: ~/Videos/Kayitlar, confidence: 0.60}
+  webm: {target: ~/Videos/Kayitlar, confidence: 0.60}
+  mov: {target: ~/Videos/Kayitlar, confidence: 0.60}
 
+# Dosya adı kalıpları. `match` kopya eki (" (1)") silinmiş uzantısız ada
+# büyük/küçük harf duyarsız uygulanır. Adlandırılmış gruplar hedefte {grup} olarak
+# kullanılabilir; {year} makul bir yıl olmalıdır (1990..bu yıl+1).
+#   extensions: sadece bu uzantılarda uygula (isteğe bağlı)
+#   exif_boost: EXIF'te keys alanlarının hepsi varsa güven bu değere çıkar
 patterns:
-  - name: whatsapp_image
-    match: '^WhatsApp (Image|Video) (?P<year>\d{4})-\d{2}-\d{2}'
+  # --- görsel / video ---
+  - name: whatsapp_media
+    match: '^WhatsApp (Image|Video|Audio|Ptt) (?P<year>\d{4})-\d{2}-\d{2}'
     target: ~/Pictures/WhatsApp/{year}
+    confidence: 0.95
+  - name: whatsapp_archive
+    # WhatsApp Web'in toplu indirdiği zip; içinde görseller var
+    match: '^WhatsApp Unknown (?P<year>\d{4})-\d{2}-\d{2}'
+    extensions: [zip]
+    target: ~/Pictures/WhatsApp/{year}
+    confidence: 0.70
   - name: phone_camera
-    match: '^(?P<year>20\d{2})\d{4}_\d{6}'
+    match: '^(IMG_|VID_|PXL_)?(?P<year>20\d{2})(0[1-9]|1[0-2])([0-2]\d|3[01])_\d{6}'
+    extensions: [jpg, jpeg, heic, heif, png, dng, mp4, mov]
     target: ~/Pictures/Telefon/{year}
+    confidence: 0.80
+    exif_boost:
+      keys: [Make, Model]
+      confidence: 0.92
+  - name: screenshot
+    match: '^(Screenshot|Screen Shot|Ekran görüntüsü|Ekran Resmi)\b'
+    extensions: [png, jpg, jpeg, webp]
+    target: ~/Pictures/Screenshots
+    confidence: 0.95
+  - name: screencast
+    match: '^(Screencast|Screen Recording|Ekran kaydı)\b'
+    extensions: [webm, mp4, mkv, mov]
+    target: ~/Videos/Kayitlar
+    confidence: 0.95
+  - name: webcam_photo
+    # Cheese / GNOME webcam adı: 2026-12-02-193958.jpg
+    match: '^(?P<year>20\d{2})-\d{2}-\d{2}-\d{6}$'
+    extensions: [jpg, jpeg, png]
+    target: ~/Pictures/Webcam
+    confidence: 0.90
+  - name: webcam_video
+    match: '^(?P<year>20\d{2})-\d{2}-\d{2}-\d{6}$'
+    extensions: [webm, mp4, mkv]
+    target: ~/Videos/Webcam
+    confidence: 0.90
+
+  # --- notlar ---
+  - name: notlar_ros
+    # "ros2 launch kiss icp odometry.txt", "2d lidar ros2 launch rplidar.txt", "gps.txt"
+    match: '\b(ros2?|colcon|launch|lidar|rviz|mavros|gps|engel)'
+    extensions: [txt, md]
+    target: ~/Documents/Notlar
+    confidence: 0.88
+
+  # --- kurulum ve tema ---
+  - name: yoda_script
+    # "install_geographiclib_datasets.sh"
+    match: '(geographiclib|mavros|mavlink|px4|ardupilot|ros2?[_-]|colcon|yoda)'
+    extensions: [sh, bash]
+    target: ~/Projeler/YODA/scripts
+    confidence: 0.85
+  - name: kurulum_arsivi
+    # Arşivlenmiş kurulum betiği/yükleyici: "stm32cubeide_2.2.0-Lin-x86_64.sh.zip"
+    match: '(\.sh$|\.run$|\.deb$|\bsetup\b|installer)'
+    extensions: [zip, gz, tgz, xz, bz2, zst, zstd, tar]
+    target: ~/Apps/kurulum
+    confidence: 0.88
+  - name: kurulum_arsivi_zayif
+    # Platform ekli arşiv ("foo-linux-x64.tar.gz", "ZED_SDK_..."): kaynak kod da olabilir, öneri
+    match: '(linux|lin-x86|x86[_-]64|amd64|x64|\bsdk\b|_sdk|sdk_)'
+    extensions: [zip, gz, tgz, xz, bz2, zst, zstd, tar]
+    target: ~/Apps/kurulum
+    confidence: 0.75
+  - name: tema_arsivi
+    # "WhiteSur-gtk-theme-master.zip", "agata-gtk-theme.tar.xz", "WhiteSur-cursors.zip"
+    match: '((gtk|icon|cursor|shell|kde|gnome)[_-]?themes?|[_-]cursors?|[_-]icons?$|[_-]theme)\b'
+    extensions: [zip, gz, tgz, xz, bz2, zst, tar]
+    target: ~/Apps/tema-kaynak
+    confidence: 0.85
+
+# Anahtar kelime kategorileri. Ad + başlık + metinde aranır.
+#   confidence: en az bir eşleşme (adda eşleşme varsa +name_bonus)
+#   strong_hits farklı kelime eşleşirse strong_confidence kullanılır.
+#   requires_any: bunlardan biri (ad/başlık/metinde) geçmiyorsa kategori hiç denenmez
+#   extensions: sadece bu uzantılı dosyalar; only: files | dirs
+#   target içinde {year}: öğenin değişiklik (indirme) yılı
+# Birden çok kategori eşleşirse en yüksek güven kazanır; özel kategorilerin güveni
+# genel olanlardan biraz yüksek tutulur.
+keywords:
+  work_and_travel:
+    # Sezon değişince klasör adını güncelle
+    target: ~/Documents/Is_Basvurulari/WorkAndTravel_2027
+    only: files
+    confidence: 0.72
+    name_bonus: 0.05
+    strong_hits: 3
+    strong_confidence: 0.90
+    terms:
+      - retail associate
+      - guest service*
+      - dispatcher
+      - lifeguard
+      - housekeeper
+      - work and travel
+      - work & travel
+      - j-1 visa
+      - j1 visa
+      - ciee
+      - seasonal
+      - host company
+      - host information
+      - hourly wage
+      - 're:\b20\d\d summer\b'
+      - 're:\bsummer 20\d\d\b'
+  is_basvurusu:
+    target: ~/Documents/Is_Basvurulari
+    only: files
+    confidence: 0.70
+    name_bonus: 0.05
+    strong_hits: 3
+    strong_confidence: 0.88
+    terms:
+      - job offer
+      - job posting
+      - cover letter
+      - resume
+      - curriculum vitae
+      - iş ilanı
+      - iş başvuru*
+      - özgeçmiş
+      - ön yazı
+      - staj başvuru*
+
+  # --- YODA ---
+  yoda_sartname:
+    # Adında şartname geçen YODA/İHA belgesi otomatik taşınır; sadece içerikte geçiyorsa
+    # (rapor "şartnameye göre ..." diyebilir) güven genel yoda kategorisinin altında kalır.
+    target: ~/Projeler/YODA/docs/sartnameler
+    only: files
+    requires_any: [yoda, parsec, iha, teknofest, robotaksi, savaşan, otonom*]
+    confidence: 0.80
+    name_bonus: 0.10
+    strong_hits: 99
+    strong_confidence: 0.90
+    terms: [şartname*, yarışma kılavuz*, yarışma kural*]
+  yoda_rapor:
+    target: ~/Projeler/YODA/docs/raporlar
+    only: files
+    requires_any: [yoda, parsec, iha, teknofest, robotaksi, savaşan]
+    confidence: 0.80
+    name_bonus: 0.10
+    strong_hits: 99
+    strong_confidence: 0.90
+    terms: [rapor*, report, ön tasarım*, kritik tasarım*]
+  yoda_medya:
+    target: ~/Projeler/YODA/medya
+    extensions: [jpg, jpeg, png, webp, gif, svg, mp4, webm, mov, mkv]
+    confidence: 0.80
+    name_bonus: 0.10
+    strong_hits: 99
+    strong_confidence: 0.90
+    terms: [yoda, parsec, teknofest]
+  yoda:
+    # Diğer YODA belgeleri (sunum, takım belgeleri); kod klasörleri yoda_kod'a gider
+    target: ~/Projeler/YODA/docs
+    only: files
+    confidence: 0.70
+    name_bonus: 0.05
+    strong_hits: 3
+    strong_confidence: 0.88
+    # "şartname", "yarışma" tek başına YODA demek değil (ihale şartnamesi); onlar
+    # yoda_sartname'de YODA bağlamı şartıyla aranır.
+    terms:
+      - yoda
+      - parsec
+      - iha
+      - teknofest
+      - robotaksi
+      - otonom araç*
+      - otonom araba*
+      - path planning
+  yoda_kod:
+    # "YODA-Otonom-Path-Planning-real-vehicle_v1.0.0", "parsec_py-sensor_fuzyonu", "engel_yoda-gun4"
+    target: ~/Projeler/YODA/repos
+    only: dirs
+    confidence: 0.75
+    name_bonus: 0.0
+    strong_hits: 99
+    strong_confidence: 0.75
+    terms: [yoda, parsec, otonom*, iha, mavros, px4, ardupilot]
+
+  # --- diğer ---
+  makale:
+    # Akademik makale: ilk sayfalarda yayın izi (DOI, dergi, arXiv) ŞART; sonra yapı kelimeleri.
+    # Metin sadece ilk 2 sayfadan çıkarılır, "References" genelde görünmez.
+    target: ~/Documents/Referans/Makaleler/{year}
+    extensions: [pdf]
+    requires_any:
+      - doi
+      - arxiv
+      - issn
+      - journal
+      - proceedings
+      - conference
+      - ieee
+      - springer
+      - elsevier
+      - 're:\bvol\.\s*\d'
+      - dergi*
+      - bildiri*
+    confidence: 0.60
+    name_bonus: 0.0
+    strong_hits: 2
+    strong_confidence: 0.86
+    terms:
+      - abstract
+      - keywords
+      - index terms
+      - introduction
+      - et al
+      - anahtar kelime*
+      - öz
+  hediye:
+    # Projeler/hediye altındaki desk-buddy devresi/kodu
+    target: ~/Projeler/hediye
+    confidence: 0.75
+    name_bonus: 0.05
+    strong_hits: 99
+    strong_confidence: 0.80
+    terms: [desk buddy, desk-buddy]
+  tez:
+    target: ~/Projeler/Tez
+    only: files
+    confidence: 0.70
+    name_bonus: 0.10
+    strong_hits: 99
+    strong_confidence: 0.80
+    terms: [bitirme tezi, bitirme projesi, tez önerisi, yüksek lisans tezi, thesis proposal]
+
+# Hassas veri. Eşleşen öğe FLAG_SENSITIVE alır (LLM katmanına hiç gitmez) ve
+# target'a önerilir. TC kimlik no: 11 hane, ilk hane 0 değil, iki kontrol hanesi geçerli.
+sensitive:
+  target: ~/Documents/Kisisel
+  confidence: 0.90
+  tc_kimlik: true
+  # TC no metinde (adda değil) bulunduğunda güçlü sayılması için bunlardan biri de geçmeli;
+  # yoksa öğe yine hassas işaretlenir ama sadece weak_confidence ile önerilir.
+  tc_context: [kimlik, t.c., tckn, nüfus]
+  weak_confidence: 0.55
+  # Her setteki ifadelerin hepsi ad/başlık/metinde geçerse belge hassastır.
+  phrase_sets:
+    - [öğrenci belgesi, t.c.]
+    - [nüfus cüzdanı]
+    - [kimlik kartı, t.c.]
+    - [ikametgah, t.c.]
+
+# Klasör (tek birim olarak ele alınan) kuralları.
+#   font: çoğunluğu font olan klasörler buraya (güven: scores.font_dir)
+#   project_root: başka yönlendirme eşleşmeyen kod projeleri bu klasörün içine kendi
+#     adlarıyla taşınması için önerilir (güven: scores.project_dir).
+#   routes: katlanmış ad `match` regex'ine VEYA `markers` işaret dosyalarından birine
+#     uyan klasör target'a önerilir. İşaretler: .git, package.xml, colcon.pkg,
+#     platformio.ini, CMakeLists.txt, index.theme, cursor.theme, README, pyvenv.cfg ...
+#   Proje/venv/SDK klasörleri hiçbir zaman otomatik taşınmaz, sadece önerilir.
+directories:
+  font: ~/.local/share/fonts
+  project_root: ~/Projeler/kisisel
+  routes:
+    - name: tema
+      match: '((gtk|icon|cursor|shell)[_-]?themes?|[_-]cursors?$|[_-]theme$)'
+      markers: [index.theme, cursor.theme]
+      target: ~/Apps/tema-kaynak
+      confidence: 0.85
+    - name: ros_workspace
+      # "yoda_ws", "araba_ws"; tüm colcon workspace'leri YODA altında
+      match: '[_-]ws$'
+      target: ~/Projeler/YODA/ws
+      confidence: 0.80
+    - name: donanim
+      match: '(platformio|arduino|esp32|stm32|firmware|keyboard|excalibur|klavye)'
+      markers: [platformio.ini]
+      target: ~/Projeler/donanim
+      confidence: 0.75

@@ -167,6 +167,40 @@ gerekiyorsa ana oturuma bildirir.
 - Grafik arayüz F4'e ertelenir; ihtiyaç ancak öneri kuyruğu büyürse doğar
 - **Bitti:** bildirimden geri alma çalışıyor, review akışında düzeltme journal'a yazılıyor
 
+**F1 durumu (2026-12-12):** dört katman tamamlandı, 192 test geçiyor.
+Tüm katmanlarla Downloads dry-run (79 öğe, 45 sn, ~2.9 GB RAM):
+TAŞI 47, ÖNER 14, İNCELE 6, DOKUNMA 12. Kaynak: rules 54, semantic 6, llm 6, llm+rules 1.
+Hassas öğrenci belgesi Kişisel'e gidiyor ve LLM'e gönderilmiyor.
+
+F1'den kalan açık noktalar:
+- Hedef klasörler henüz boş olduğu için semantic indeks sadece profil embedding'leriyle çalışıyor.
+  İlk taşımalardan sonra ENF1180 gibi klasörler dolunca "Recap Quiz" PDF'leri de yakalanmalı.
+  F3'te iki geçişli değerlendirme yapılmalı.
+- LLM'in önerdiği yeni klasör adları dağınık olabiliyor ("Problems on Thévenin, Norton, S…").
+  Ders klasörü altında yeni ad önerisi kısıtlanmalı veya sadece mevcut ders kodlarına izin verilmeli.
+- HF Hub her model yüklemesinde HEAD isteği atıyor; model önbellekteyse `HF_HUB_OFFLINE=1`.
+- Watcher, kullanıcının geri aldığı dosyayı tekrar taşımamalı (journal'daki undone kayıtlarına bak).
+- settings.yaml'a eklenecek: `llm.num_ctx`, `llm.max_text_chars`, `llm.prompt_language`,
+  `semantic.profiles` (ders ipuçları), `extract.ocr`.
+
+Kullanıcı kararları (2026-12-12):
+- BLM2642 diferansiyel dersi iki bölümden oluşur: optimizasyon (OPT) ve diferansiyel denklemler (DIF).
+  İkisi de `Okul/BLM2642 Diferansiyel Denklemler` klasörüne gider (`folder_of`).
+- CENG222 ve BLM2011 aynı ders: `Okul/BLM2011 İstatistik ve Olasılık`.
+- İHA şartnamesi ve YODA dosyaları otomatik `~/Projeler/YODA` klasörüne gider.
+- Aday çıkmayan fotoğraflar Downloads'ta kalır (SKIP), `_İncele` klasörüne taşınmaz.
+- Kararlardan sonra dry-run: TAŞI 51, ÖNER 11, İNCELE 5, DOKUNMA 12.
+- Ev dizini yeni düzene taşındı (2026-12-12). Kurallar ona göre yazıldı (2026-12-13):
+  Is_Basvurulari/WorkAndTravel_2027, Referans/Makaleler/<yıl> (DOI/dergi izi şart),
+  Notlar (.txt/.md; ROS/GPS adlı olanlar otomatik), YODA/{docs/sartnameler, docs/raporlar,
+  medya, repos, ws, scripts}, Projeler/{kisisel (varsayılan proje), donanim, hediye, Tez},
+  Pictures/Webcam, Videos/{Kayitlar, Webcam}, Apps/{kurulum, tema-kaynak}, Ayrık Matematik dersi.
+  Yeni kural özellikleri: anahtar kelimede `requires_any`, `extensions`, `only`, `{year}`;
+  `directories.routes` (ad kalıbı veya işaret dosyası). `~/Arsiv`, `Documents/Belgeler` ve
+  `Pictures/Tasarım` hedef değil. Dry-run: TAŞI 52, ÖNER 14, İNCELE 0, DOKUNMA 13.
+- Açık sorun: LLM emin olmadığı belgeleri (ders programı, örgütsel davranış notu, Recap Quiz)
+  BLM2011'e 0.75 ile öneriyor. Sadece öneri, ama F3 değerlendirmesinde ele alınmalı.
+
 ### F2 — Entegrasyon (ana oturum)
 
 - [x] `pipeline.py`: katman sırası, erken çıkış, `decide()` eşikleri (F0'da yazıldı)

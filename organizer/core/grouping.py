@@ -35,7 +35,10 @@ HTML_EXTENSIONS = ("html", "htm")
 PROJECT_MARKERS = {
     ".git", "CMakeLists.txt", "package.xml", "setup.py", "pyproject.toml", "Makefile",
     "package.json", "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "colcon.pkg",
+    "platformio.ini",
 }
+# Sadece kayda geçen (türü değiştirmeyen) işaret dosyaları; rules.yaml yönlendirmeleri için
+INFO_MARKERS = {"index.theme", "cursor.theme", "gtk.css", "gtkrc"}
 FONT_EXTENSIONS = {"ttf", "otf", "woff", "woff2"}
 MEDIA_EXTENSIONS = IMAGE_EXTENSIONS | {"mp4", "mkv", "mov", "webm", "mp3", "wav", "flac"}
 
@@ -104,7 +107,7 @@ def _classify_dir(path: Path, limit: int) -> tuple[DirKind, list[str], set[str],
                 flags.add(FLAG_CONTAINS_SYMLINKS)
                 continue
             files += 1
-            if f in PROJECT_MARKERS:
+            if f in PROJECT_MARKERS or f in INFO_MARKERS:
                 markers.add(f)
             _, ext = split_extension(f)
             ext_counts[ext] += 1

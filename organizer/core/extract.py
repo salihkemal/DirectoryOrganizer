@@ -115,6 +115,16 @@ def _pdf(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
         ex.errors.append(f"pdftotext: {e}")
 
 
+def _ocr_pdf(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
+    """Taranmış PDF: metni OCR ile doldurur. FLAG_SCANNED kalır; OCR başarısızsa sessizce geçer."""
+    from organizer.core.ocr import ocr_pdf
+
+    text = ocr_pdf(path, cfg.pdf_pages)
+    if text.strip():
+        ex.text = _clip(text, cfg.max_text_chars)
+        ex.word_count = len(text.split())
+
+
 def _docx(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
     import docx  # python-docx
 
@@ -154,7 +164,8 @@ def _pptx(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
 
 
 def _html(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
-    raw = path.open("rb").read(cfg.max_text_chars * 20).decode("utf-8", errors="replace")
+    with path.open("rb") as f:
+        raw = f.read(cfg.max_text_chars * 20).decode("utf-8", errors="replace")
     m = _TITLE_RE.search(raw)
     if m:
         ex.title = _clip(html.unescape(m.group(1)), 300) or None
@@ -164,7 +175,8 @@ def _html(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
 
 
 def _text(path: Path, ex: Extracted, cfg: ExtractSettings) -> None:
-    raw = path.open("rb").read(cfg.max_text_chars * 4).decode("utf-8", errors="replace")
+    with path.open("rb") as f:
+        raw = f.read(cfg.max_text_chars * 4).decode("utf-8", errors="replace")
     ex.text = _clip(raw, cfg.max_text_chars)
     ex.word_count = len(ex.text.split())
 
@@ -233,6 +245,8 @@ def extract(item: FileItem, cfg: ExtractSettings) -> Extracted:
             _pdf(path, ex, cfg)
             if ex.word_count < SCANNED_WORD_THRESHOLD:
                 item.flags.add(FLAG_SCANNED)
+                if cfg.ocr:
+                    _ocr_pdf(path, ex, cfg)
         elif ext == "docx":
             _docx(path, ex, cfg)
         elif ext == "pptx":

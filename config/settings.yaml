@@ -23,47 +23,79 @@ classifiers: [rules, semantic, llm]
 # İzinli hedef klasörler. Sınıflandırıcılar sadece bunlara (veya
 # children_are_targets olanların alt klasörlerine) taşıma önerebilir.
 targets:
-  - path: ~/Documents/Okul
+  # --- Documents ---
+  - path: ~/Documents/Okul/2_1
     label: Okul
     children_are_targets: true
-    description: Ders başına bir alt klasör (ders kodu ve adı)
-  - path: ~/Documents/İş Başvuruları
-    label: İş Başvuruları
-    description: İş ilanları, başvuru belgeleri, Work and Travel
-  - path: ~/Documents/Kişisel
+    description: Bu dönemin dersleri, ders başına bir alt klasör (ders kodu ve adı).
+      Dönem değişince rules.yaml'daki course_root ile birlikte güncelle.
+  - path: ~/Documents/Kisisel
     label: Kişisel
-    description: Öğrenci belgesi, kimlik, resmi belgeler. Hassas; LLM'e gönderilmez.
-  - path: ~/Documents/Belgeler
-    label: Belgeler
-    description: Kategorisi belirsiz genel belgeler
-  - path: ~/Pictures/WhatsApp
-    label: WhatsApp
+    description: Kimlik, öğrenci belgesi, resmi belgeler. Hassas; LLM'e gönderilmez.
+  - path: ~/Documents/Is_Basvurulari
+    label: İş Başvuruları
     children_are_targets: true
-    description: Yıla göre alt klasör
+    description: İş ilanları, özgeçmiş, ön yazı; Work and Travel belgeleri WorkAndTravel_<yıl> altında
+  - path: ~/Documents/Referans/Makaleler
+    label: Makaleler
+    children_are_targets: true
+    description: Akademik makaleler ve bildiriler, indirildiği yıla göre alt klasör
+  - path: ~/Documents/Notlar
+    label: Notlar
+    description: Düz metin notlar; ROS2 launch/run komutları, GPS, engel algılama notları
+
+  # --- Projeler (tüm kod) ---
+  - path: ~/Projeler
+    label: Projeler
+    children_are_targets: true
+    description: kisisel (kişisel projeler), hediye, donanim (gömülü/klavye), Tez, deneme
+  - path: ~/Projeler/YODA
+    label: YODA
+    children_are_targets: true
+    description: YODA takımı; ws (colcon workspace), repos (kod), sim, docs, scripts, medya
+  - path: ~/Projeler/YODA/docs
+    label: YODA belgeleri
+    children_are_targets: true
+    description: sartnameler (yarışma şartnameleri), raporlar, makaleler
+
+  # --- Görsel / video ---
+  - path: ~/Pictures/Screenshots
+    label: Ekran görüntüleri
   - path: ~/Pictures/Telefon
     label: Telefon
     children_are_targets: true
     description: Telefon kamerası fotoğrafları, yıla göre
-  - path: ~/Pictures/Screenshots
-    label: Ekran görüntüleri
-  - path: ~/Pictures/Tasarım
-    label: Tasarım
-    description: Logo, afiş, tasarım çıktıları
-  - path: ~/Projeler
-    label: Projeler
+  - path: ~/Pictures/WhatsApp
+    label: WhatsApp
     children_are_targets: true
+    description: WhatsApp görselleri, yıla göre
+  - path: ~/Pictures/Webcam
+    label: Webcam fotoğrafları
+  - path: ~/Videos/Kayitlar
+    label: Video kayıtları
+    description: Ekran kayıtları ve diğer videolar
+  - path: ~/Videos/Webcam
+    label: Webcam videoları
+
+  # --- Uygulamalar ---
   - path: ~/Apps
     label: Uygulamalar
-    description: AppImage ve kurulum dosyaları
+    children_are_targets: true
+    description: AppImage'lar; kurulum/ (.deb, .run, kurulum arşivleri), tema-kaynak/ (GTK/ikon/imleç temaları)
   - path: ~/.local/share/fonts
     label: Fontlar
-  - path: ~/Arşiv
-    label: Arşiv
-    children_are_targets: true
-    description: Yıla göre eski dosyalar
+
+  # ~/Arsiv bilerek hedef değil: eski dosyalar elle arşivlenir, yeni indirmeler oraya gitmez.
 
 # Sınıflandırıcıya özel bölümler (şemalarını F1'de ilgili modül belirler).
 semantic:
+  # Hedef klasör profillerine ek ipuçları (klasör boşken de eşleşebilsin diye)
+  profiles:
+    ~/Documents/Notlar: "kişisel notlar, terminal komutları, ros2 launch, ros2 run, colcon,
+      kurulum adımları, gps koordinatları, engel algılama notları"
+    ~/Documents/Referans/Makaleler: "akademik makale, bildiri, abstract, keywords, introduction,
+      journal, conference paper, DOI, arXiv, IEEE"
+    ~/Projeler/YODA/docs: "YODA takımı, TEKNOFEST, İHA, otonom araç, yarışma raporu, şartname"
   text_model: intfloat/multilingual-e5-small
   image_model: ViT-B-32
   device: auto

@@ -156,6 +156,19 @@ class Notifier:
                 })
         return [p for p in payloads if self._send(p)]
 
+    def new_folder(self, sid: int, name: str, target: Path) -> dict | None:
+        """Uygun klasör bulunamayan dosya için yeni klasör önerisini bildirir."""
+        actions = [["accept", "Oluştur ve taşı"], ["review", "Başka klasör seç"]] \
+            if self._can_undo() else []
+        p = {
+            **self._base(), "kind": "new_folder", "suggestion_id": sid,
+            "title": "Yeni klasör önerisi",
+            "body": (f"{_esc(name)} için uygun klasör yok.\n"
+                     f"Öneri: {_esc(_short_home(target))} oluşturulsun"),
+            "actions": actions, "path": str(target),
+        }
+        return p if self._send(p) else None
+
     def suggestions(self, pending: int) -> dict | None:
         """Onay bekleyen öneri sayısını bildirir."""
         if pending <= 0:
@@ -287,6 +300,16 @@ def handle_action(payload: dict, action: str, *, launch=_launch, info=_info,
         return "history"
     if action == "review":
         return "review" if _in_terminal(payload, "review", launch=launch) else "noop"
+    if action == "accept":
+        sid = payload.get("suggestion_id")
+        if sid is None or not payload.get("config_dir"):
+            return "noop"
+        rc, out = run_cli(payload, "review", "--accept", str(sid))
+        if rc == 0:
+            info("Klasör oluşturuldu", _esc(out or "dosya taşındı"))
+            return "accepted"
+        info("Taşınamadı", _esc(out or "bilinmeyen hata"))
+        return "accept-failed"
     return "noop"
 
 

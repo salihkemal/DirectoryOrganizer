@@ -58,6 +58,15 @@ targets:
     children_are_targets: true
     description: sartnameler (yarışma şartnameleri), raporlar, makaleler
 
+  - path: ~/Projeler/hediye/ahsenn/ikibuddy/desk-buddy
+    label: Desk Buddy
+    children_are_targets: true
+    description: ESP32 desk-buddy hediye projesi; docs, hardware, src
+  - path: ~/Projeler/hediye/ahsenn/ikibuddy/desk-buddy/hardware
+    label: Desk Buddy donanım
+    children_are_targets: true
+    description: schematic (devre şeması, kablolama), enclosure (kutu, 3D baskı)
+
   # --- Görsel / video ---
   - path: ~/Pictures/Screenshots
     label: Ekran görüntüleri

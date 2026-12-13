@@ -115,8 +115,11 @@ def test_scan_apply_moves_enqueues_and_notifies(env, capsys):
     assert (env / "Downloads/_İncele/low_c.txt").exists()
     assert (env / "Downloads/sugg_b.pdf").exists()  # öneri: dokunulmadı
     kinds = [p["kind"] for p in payloads]
-    assert kinds == ["move", "move", "suggest"]
-    assert payloads[2]["title"] == "1 öneri onay bekliyor"
+    # sugg_b yeni bir klasör öneriyor: genel öneri bildirimi yerine yeni klasör bildirimi
+    assert kinds == ["move", "move", "new_folder"]
+    assert payloads[2]["title"] == "Yeni klasör önerisi"
+    assert "Okul/ENF1180" in payloads[2]["body"] and "sugg_b.pdf" in payloads[2]["body"]
+    assert [a[0] for a in payloads[2]["actions"]] == ["accept", "review"]
     with SuggestionQueue(env / "journal.sqlite3") as q:
         [s] = q.pending()
     assert s.item_name == "sugg_b.pdf" and s.target == env / "Documents/Okul/ENF1180"
@@ -147,6 +150,36 @@ def test_notification_undo_action_end_to_end(env, capsys):
     assert _feedback(env)[-1][2] is None and _feedback(env)[-1][4] == "undo"
     # ikinci kez: zaten geri alınmış, hata yok
     assert notify.handle_action(p, "undo", info=lambda t, b: infos.append((t, b))) == "undone"
+
+
+def test_new_folder_notification_accept_end_to_end(env, capsys):
+    write(env / "Downloads/sugg_x.pdf", b"x")
+    _, payloads, _ = _main(env, "scan", "--apply", "-y")
+    [p] = payloads
+    assert p["kind"] == "new_folder"
+    infos = []
+    r = notify.handle_action(p, "accept", info=lambda t, b: infos.append((t, b)))
+    assert r == "accepted", infos
+    assert (env / "Documents/Okul/ENF1180/sugg_x.pdf").exists()
+    with SuggestionQueue(env / "journal.sqlite3") as q:
+        assert q.pending_count() == 0
+    assert _feedback(env)[-1][4] == "accepted"
+    # ikinci tıklama: öneri artık bekleyen değil
+    assert notify.handle_action(p, "accept", info=lambda t, b: infos.append((t, b))) == "accept-failed"
+
+
+def test_review_accept_unknown_id(env, capsys):
+    write(env / "Downloads/sugg_y.pdf", b"y")
+    _main(env, "scan", "--apply", "-y")
+    rc, _, _ = _main(env, "review", "--accept", "999")
+    assert rc == 1 and "bulunamadı" in capsys.readouterr().out
+
+
+def test_many_new_folder_suggestions_coalesce(env, capsys):
+    for i in range(4):
+        write(env / f"Downloads/sugg_{i}.pdf", str(i).encode())
+    _, payloads, _ = _main(env, "scan", "--apply", "-y")
+    assert [p["kind"] for p in payloads] == ["suggest"]
 
 
 def test_undo_batch_prefix_last_and_history(env, capsys):

@@ -43,6 +43,8 @@ TARGETS = [
     ("Projeler", True),
     ("Projeler/YODA", True),
     ("Projeler/YODA/docs", True),
+    ("Projeler/hediye/ahsenn/ikibuddy/desk-buddy", True),
+    ("Projeler/hediye/ahsenn/ikibuddy/desk-buddy/hardware", True),
     ("Pictures/Screenshots", False),
     ("Pictures/Telefon", True),
     ("Pictures/WhatsApp", True),
@@ -572,3 +574,33 @@ def test_folder_of_reuses_existing_primary_folder(clf, rctx, fake_home):
     existing = fake_home / "Documents/Okul/2_1/BLM2011 İstatistik"
     existing.mkdir(parents=True)
     assert best(clf, item("ceng222_week3.pdf"), rctx).target == existing
+
+
+@pytest.mark.parametrize("name, sub", [
+    ("desk_buddy_devre_semasi.pdf", "hardware/schematic"),
+    ("Desk Buddy Kablolama.html", "hardware/schematic"),
+    ("desk-buddy-kutu.3mf", "hardware/enclosure"),
+    ("desk buddy kullanim notlari.pdf", "docs"),
+])
+def test_desk_buddy_subfolders(clf, rctx, fake_home, name, sub):
+    c = best(clf, item(name), rctx)
+    assert c.target == fake_home / "Projeler/hediye/ahsenn/ikibuddy/desk-buddy" / sub, name
+
+
+def test_course_with_explicit_folder(clf, rctx, fake_home):
+    c = best(clf, item("takım kurma ve geliştirme 6_7.pdf", title="Örgütlerde Grup Kavramı"), rctx)
+    assert c.target == fake_home / "Documents/Okul/2_1/Takim Kurma ve Gelistirme"
+    assert c.confidence >= 0.85 and c.new_folder
+    # klasör zaten varsa (farklı büyük/küçük harf) o kullanılır
+    existing = fake_home / "Documents/Okul/2_1/takim kurma ve gelistirme"
+    existing.mkdir(parents=True)
+    c = best(clf, item("hafta8.pdf", title="TAKIM KURMA VE GELİŞTİRME"), rctx)
+    assert c.target == existing
+
+
+def test_course_folder_validation(fake_home, rules_raw):
+    for bad in ({"folder": "a/b"}, {"folder": ".gizli"}, {"folder": "X", "folder_of": "BLM2011"}):
+        raw = copy.deepcopy(rules_raw)
+        raw["courses"]["TKG"].update(bad)
+        with pytest.raises(ValueError):
+            RulesClassifier(make_settings(fake_home, raw))

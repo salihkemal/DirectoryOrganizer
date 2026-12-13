@@ -36,7 +36,7 @@ scores:
 # Kökte zaten "<KOD> ..." ile başlayan bir klasör varsa o kullanılır.
 course_root: ~/Documents/Okul/2_1
 
-# Ders kodu → ad, eşanlamlılar ve isteğe bağlı folder_of. folder_of: bu kod başka bir dersin
+# Ders kodu → ad, eşanlamlılar, isteğe bağlı folder_of ve folder (açık klasör adı). folder_of: bu kod başka bir dersin
 # klasörünü paylaşır (aynı dersin farklı kodu, ya da bir dersin bölümü). Zincir yasak.
 # Ders kodu → ad ve eşanlamlılar. Kod harf+rakam ("ENF1180") veya sadece harf ("NYP")
 # olabilir. Harf+rakam kodlar arada ayraçla da eşleşir ("CENG 222", "ceng222_week1").
@@ -79,6 +79,11 @@ courses:
     # Kodu bilinmiyor; mevcut "Ayrik Matematik" klasörü "AYRIK" önekiyle bulunur.
     name: Ayrık Matematik
     aliases: [discrete mathematics, discrete math, ayrık yapılar]
+  TKG:
+    # Kodu bilinmiyor; TKG sadece iç anahtar. Klasör adı açıkça verildi.
+    name: Takım Kurma ve Geliştirme
+    folder: Takim Kurma ve Gelistirme
+    aliases: [takım kurma, takım geliştirme, grup dinamikleri, örgütlerde grup, takım çalışması]
 
 # Uzantı → sabit hedef (güven: scores.extension). Değer bir yol veya
 # {target: ..., confidence: ...} olabilir. Ders kodu/anahtar kelime eşleşmesi daha yüksek
@@ -325,14 +330,35 @@ keywords:
       - et al
       - anahtar kelime*
       - öz
-  hediye:
-    # Projeler/hediye altındaki desk-buddy devresi/kodu
-    target: ~/Projeler/hediye
+  # --- hediye/ahsenn/ikibuddy/desk-buddy (ESP32 PlatformIO projesi) ---
+  desk_buddy_sema:
+    # "desk_buddy_devre_semasi.pdf", "Desk Buddy Kablolama.html"
+    target: ~/Projeler/hediye/ahsenn/ikibuddy/desk-buddy/hardware/schematic
+    only: files
+    requires_any: [desk buddy, deskbuddy]
+    confidence: 0.80
+    name_bonus: 0.10
+    strong_hits: 99
+    strong_confidence: 0.90
+    terms: [devre*, şema*, schematic, kablolama, wiring, pinout]
+  desk_buddy_kutu:
+    target: ~/Projeler/hediye/ahsenn/ikibuddy/desk-buddy/hardware/enclosure
+    only: files
+    requires_any: [desk buddy, deskbuddy]
+    confidence: 0.80
+    name_bonus: 0.10
+    strong_hits: 99
+    strong_confidence: 0.90
+    terms: [kutu*, enclosure, kasa*, case, stl, 3mf]
+  desk_buddy:
+    # Diğer desk-buddy belgeleri; şema/kutu kategorileri daha yüksek güvenle ezer
+    target: ~/Projeler/hediye/ahsenn/ikibuddy/desk-buddy/docs
+    only: files
     confidence: 0.75
     name_bonus: 0.05
     strong_hits: 99
     strong_confidence: 0.80
-    terms: [desk buddy, desk-buddy]
+    terms: [desk buddy, deskbuddy]
   tez:
     target: ~/Projeler/Tez
     only: files

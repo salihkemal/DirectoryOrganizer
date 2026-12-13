@@ -153,6 +153,8 @@ class Course:
     aliases: list[tuple[str, re.Pattern[str]]]
     # Bu kod başka bir dersin klasörünü paylaşır (aynı dersin farklı kodu veya bir bölümü).
     folder_of: str | None = None
+    # Açık klasör adı (kodu olmayan/uydurma kodlu dersler için); yoksa "<KOD> <Ad>"
+    folder: str | None = None
     # ad / arşiv / katlanmış metin için (harf duyarsız)
     loose_re: re.Pattern[str] = field(init=False)
     # sadece harften oluşan kodlar için metinde büyük harf zorunlu
@@ -173,7 +175,7 @@ class Course:
 
     @property
     def folder_name(self) -> str:
-        return f"{self.code} {self.name}".strip()
+        return self.folder or f"{self.code} {self.name}".strip()
 
 
 @dataclass
@@ -333,7 +335,7 @@ class RulesClassifier:
                 spec = {"name": spec}
             if not isinstance(spec, dict):
                 raise _err(where, "{name, aliases} sözlüğü olmalı")
-            _check_keys(spec, {"name", "aliases", "folder_of"}, where)
+            _check_keys(spec, {"name", "aliases", "folder_of", "folder"}, where)
             name = spec.get("name") or ""
             if not isinstance(name, str):
                 raise _err(f"{where}.name", "metin olmalı")
@@ -343,8 +345,16 @@ class RulesClassifier:
             folder_of = spec.get("folder_of")
             if folder_of is not None and (not isinstance(folder_of, str) or not folder_of.strip()):
                 raise _err(f"{where}.folder_of", "başka bir ders kodu olmalı")
+            folder = spec.get("folder")
+            if folder is not None:
+                if (not isinstance(folder, str) or not folder.strip() or "/" in folder
+                        or folder.strip().startswith(".")):
+                    raise _err(f"{where}.folder", "tek seviyeli bir klasör adı olmalı")
+                if folder_of:
+                    raise _err(f"{where}.folder", "folder_of ile birlikte kullanılamaz")
             out.append(Course(code.upper(), name, code.isalpha(), name_re, aliases,
-                              folder_of.strip().upper() if folder_of else None))
+                              folder_of.strip().upper() if folder_of else None,
+                              folder.strip() if folder else None))
         by_code = {c.code: c for c in out}
         for c in out:
             if c.folder_of is None:
@@ -679,8 +689,9 @@ class RulesClassifier:
         try:
             if root.is_dir():
                 rx = re.compile(r"^" + re.escape(fold(course.code)) + r"(?![a-z0-9])")
+                want = fold(course.folder) if course.folder else None
                 for child in sorted(root.iterdir()):
-                    if child.is_dir() and rx.match(fold(child.name)):
+                    if child.is_dir() and (rx.match(fold(child.name)) or fold(child.name) == want):
                         return child
         except OSError:
             pass

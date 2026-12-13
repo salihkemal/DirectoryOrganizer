@@ -6,3 +6,4 @@ build/
 
 # Gerçek Downloads dosya adlarını içerir (kişisel veri). Depoya girmez.
 tests/ground_truth.yaml
+logs/

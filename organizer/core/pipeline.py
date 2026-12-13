@@ -94,6 +94,11 @@ def decide(item: FileItem, candidates: list[Candidate], ctx: Context) -> Decisio
         action = Action.MOVE
     elif best.confidence >= th.suggest:
         action = Action.SUGGEST
+    elif best.new_folder:
+        # Yeni klasör fikri düşük güvenle de olsa kullanıcıya sorulur (bildirim + kuyruk);
+        # _İncele'ye atılmaz. Onaysız hiçbir zaman yeni klasör açılmaz.
+        action = Action.SUGGEST
+        notes.append("yeni klasör önerisi (düşük güven)")
     else:
         return Decision(item, Action.REVIEW, target=ctx.settings.review_dir, chosen=best,
                         candidates=ranked, note="; ".join(notes) or "düşük güven")

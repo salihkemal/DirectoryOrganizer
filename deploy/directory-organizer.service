@@ -1,0 +1,38 @@
+# systemd --user servisi: Downloads'ı izler, yeni indirilen dosyaları düzenler.
+#
+# Kurulum (repo kökünden):
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/directory-organizer.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now directory-organizer.service
+# Günlük:   journalctl --user -u directory-organizer -f
+# Durdur:   systemctl --user stop directory-organizer
+#
+# ExecStart yolu repo konumuna göre yazılmıştır; repo taşınırsa güncelle.
+
+[Unit]
+Description=directoryOrganizer - Downloads klasörünü düzenler
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/Desktop/projects/directoryOrganizer/.venv/bin/organizer watch
+Restart=on-failure
+RestartSec=30
+
+# Arka plan işi: CPU ve disk önceliği düşük, ön plandaki işleri yavaşlatmasın
+Nice=10
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+# Modeller tur bitince bırakılır; bu sınır sadece kaçak bellek kullanımına karşı
+MemoryHigh=4G
+MemoryMax=6G
+
+# Hugging Face'e her açılışta HEAD isteği atılmasın (modeller önbellekte)
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=graphical-session.target

@@ -204,9 +204,25 @@ Kullanıcı kararları (2026-12-12):
 ### F2 — Entegrasyon (ana oturum)
 
 - [x] `pipeline.py`: katman sırası, erken çıkış, `decide()` eşikleri (F0'da yazıldı)
-- [ ] `watcher.py`: `.crdownload`/`.part`/`.tmp` yok say, boyut 5 sn sabit + 30 sn bekleme, kuyruk
-- [ ] `nice`/`ionice`, tek seferde tek LLM çağrısı
-- [ ] `deploy/directory-organizer.service` (`systemd --user`)
+- [x] `watcher.py`: `.crdownload`/`.part`/`.tmp` ve yer tutucu hedef adları yok sayılır;
+  imza (boyut+mtime, klasörde ağaç boyutu) `stable_seconds + settle_seconds` (5+30 sn)
+  değişmezse işlenir. watchdog yerine 5 sn'lik `os.scandir` yoklaması (bağımlılık yok).
+  Başlarken var olan öğeler yok sayılır (`--backlog` hariç). İşlenen öğe imzası değişmedikçe
+  tekrar sınıflandırılmaz. Geri alınmış taşımanın dosyası tekrar taşınmaz
+  (`Journal.was_undone`: mtime < undone_at).
+- [x] Her tur ayrı alt süreçte (spawn) sınıflandırılır: boşta ~27 MB RSS, GPU belleği 0
+  (ölçüldü; süreç içi bırakmada 2.6 GB kalıyordu). Öğeler seri, tek LLM çağrısı.
+- [x] `nice`/`ionice`: unit'te `Nice=10`, `CPUSchedulingPolicy=batch`, `IOSchedulingClass=idle`.
+- [x] `deploy/directory-organizer.service` (`systemd --user`, `HF_HUB_OFFLINE=1`,
+  `MemoryHigh=4G`). Kurulum unit dosyasının başında yazıyor; henüz etkinleştirilmedi.
+- [x] `core/apply.py`: `scan --apply` ve watcher aynı uygulama yolunu kullanır.
+- `organizer watch [--dry-run] [--backlog] [--no-notify] [--poll SN]`. 228 test.
+- [x] LLM ders klasörü seçimi belgeyle desteklenmeli (kod, ad kelimesi veya rules.yaml
+  eşanlamlısı geçmeli). Değilse bir kez takip sorusu: yeni klasör öner veya 0. 3B model
+  listede ders yokken var olan ders adını kopyalıyordu (takım kurma → Ayrık Matematik).
+- [x] Yeni klasör önerisi (düşük güvenle de) SUGGEST olur ve "Yeni klasör önerisi"
+  bildirimi gönderilir: [Oluştur ve taşı] (`organizer review --accept ID`) / [Başka klasör seç].
+- [x] Ders tanımında `folder:` (açık klasör adı); TKG Takım Kurma ve Geliştirme eklendi. 250 test.
 
 ### F3 — Değerlendirme ve ilk gerçek çalışma
 

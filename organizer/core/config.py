@@ -52,6 +52,7 @@ class Thresholds:
 class WatcherSettings:
     stable_seconds: float = 5.0
     settle_seconds: float = 30.0
+    poll_seconds: float = 5.0      # watcher klasöre bu aralıkla bakar (sadece stat; ucuz)
     ignore_suffixes: list[str] = field(
         default_factory=lambda: [".crdownload", ".part", ".tmp", ".download", ".opdownload"]
     )

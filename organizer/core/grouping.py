@@ -194,17 +194,20 @@ def scan(
     *,
     settle: bool = False,
     now: float | None = None,
+    names: set[str] | None = None,
 ) -> ScanResult:
     """watch_dir'in üst seviyesini FileItem'lara ayırır.
 
-    settle=True ise son `watcher.settle_seconds` içinde değişmiş öğeler atlanır
-    (watcher modunda kullanılır; elle tarama için False).
+    settle=True ise son `watcher.settle_seconds` içinde değişmiş öğeler atlanır.
+    names verilirse gruplama tüm klasöre göre yapılır ama sadece bu adlardaki öğeler
+    (ve onların yan dosyaları) döndürülür; watcher pahalı klasör taramasını yeni
+    öğelerle sınırlamak için kullanır.
     """
     now = now or time.time()
     result = ScanResult(items=[])
     suffixes = [s.lower() for s in settings.watcher.ignore_suffixes]
     entries = sorted(watch_dir.iterdir(), key=lambda p: p.name)
-    names = {p.name for p in entries}
+    all_names = {p.name for p in entries}
 
     # Yarım indirmelerin hedef adları da atlanır: "x.pdf.crdownload" varken "x.pdf" dokunulmaz.
     partial_targets = set()
@@ -219,7 +222,7 @@ def scan(
         stem, ext = split_extension(p.name)
         if p.is_file() and ext in HTML_EXTENSIONS:
             for cand in (f"{stem}_files", f"{stem}-Dateien", f"{stem}_dosyalar"):
-                if cand in names and (watch_dir / cand).is_dir():
+                if cand in all_names and (watch_dir / cand).is_dir():
                     html_companions[p.name] = watch_dir / cand
                     claimed.add(cand)
 
@@ -241,6 +244,8 @@ def scan(
     for p in entries:
         name = p.name
         if name in claimed:
+            continue
+        if names is not None and name not in names:
             continue
         if name.startswith("."):
             result.skipped.append((p, "gizli"))

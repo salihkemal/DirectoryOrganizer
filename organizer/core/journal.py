@@ -126,5 +126,17 @@ class Journal:
         ).fetchall()
         return [r[0] for r in rows]
 
+    def was_undone(self, path: Path, mtime: float) -> bool:
+        """Bu yoldan yapılan bir taşıma, dosya son değiştikten SONRA geri alındıysa True.
+
+        Geri alma dosyayı mtime'ını koruyarak eski yerine koyar, yani mtime < undone_at.
+        Aynı adla yeniden indirilen dosyanın mtime'ı daha yenidir; o yeniden işlenir.
+        """
+        row = self.db.execute(
+            "SELECT 1 FROM moves WHERE src=? AND undone_at IS NOT NULL AND undone_at >= ? LIMIT 1",
+            (str(path), mtime),
+        ).fetchone()
+        return row is not None
+
     def recent_moves(self, n: int = 20) -> list[MoveRecord]:
         return self._rows(f"SELECT {self._COLS} FROM moves ORDER BY id DESC LIMIT ?", (n,))

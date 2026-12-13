@@ -479,3 +479,96 @@ def test_root_label_prefix_stripped_to_existing_child(clf, fake, ctx, home):
     for sub in ("Okul / bist_bot", "Projeler/a/b"):
         fake.responses = [answer(entry_index(clf, ctx, proj), "high", sub=sub)]
         assert clf.classify(make_item(home, "x.py", "bist_bot borsa veri çekme betiği"), ctx) == []
+
+
+
+# --- dayanaksız ders seçimi ve takip sorusu ---------------------------------------
+
+@pytest.fixture
+def course_clf(settings, fake, home):
+    okul = home / "Documents/Okul"
+    (okul / "Ayrik Matematik").mkdir()
+    (okul / "BLM2011 Istatistik ve Olasilik").mkdir()
+    settings.rules = {
+        "course_root": str(okul),
+        "courses": {
+            "BLM2011": {"name": "İstatistik ve Olasılık", "aliases": ["probability"]},
+            "CENG222": {"name": "", "folder_of": "BLM2011"},
+            "AYRIK": {"name": "Ayrık Matematik", "aliases": ["discrete math"]},
+        },
+    }
+    return CLASSIFIER(_llm_settings(settings, fake.url))
+
+
+TKG_TEXT = ("Örgütlerde Grup Kavramı Grup Türleri TAKIM KURMA VE GELİŞTİRME Grup Kavramı ve "
+            "Gruplara Katılma Nedenleri")
+
+
+def test_copied_course_name_triggers_followup_and_new_folder(course_clf, fake, ctx, home):
+    okul = home / "Documents/Okul"
+    root = entry_index(course_clf, ctx, okul)
+    fake.responses = [answer(root, "high", sub="Okul / Ayrik Matematik"),
+                      answer(root, "high", sub="Takım Kurma ve Geliştirme")]
+    cands = course_clf.classify(make_item(home, "takım 6_7.pdf", TKG_TEXT), ctx)
+    assert len(fake.requests) == 2
+    msgs = fake.requests[1]["body"]["messages"]
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert "Ayrik Matematik" in msgs[3]["content"] and f"target={root}" in msgs[3]["content"]
+    [c] = cands
+    assert c.target == (okul / "Takım Kurma ve Geliştirme").absolute()
+    assert c.new_folder and c.confidence == llm_mod.NEW_FOLDER_CAP
+
+
+def test_direct_unsupported_pick_dropped_after_followup(course_clf, fake, ctx, home):
+    ayrik = home / "Documents/Okul/Ayrik Matematik"
+    idx = entry_index(course_clf, ctx, ayrik)
+    fake.responses = [answer(idx), answer(idx)]
+    assert course_clf.classify(make_item(home, "x.pdf", TKG_TEXT), ctx) == []
+    assert len(fake.requests) == 2
+
+
+def test_followup_zero_means_none(course_clf, fake, ctx, home):
+    idx = entry_index(course_clf, ctx, home / "Documents/Okul/Ayrik Matematik")
+    fake.responses = [answer(idx), answer(0)]
+    assert course_clf.classify(make_item(home, "x.pdf", TKG_TEXT), ctx) == []
+
+
+@pytest.mark.parametrize("text", [
+    "probability distributions and random variables lecture",   # rules.yaml eşanlamlısı
+    "CENG222 week 3 slides lecture notes",                        # folder_of kodu
+    "istatistik dersi: merkezi eğilim ölçüleri",                  # klasör adı kelimesi
+])
+def test_supported_course_pick_accepted_without_followup(course_clf, fake, ctx, home, text):
+    target = home / "Documents/Okul/BLM2011 Istatistik ve Olasilik"
+    fake.responses = [answer(entry_index(course_clf, ctx, target))]
+    [c] = course_clf.classify(make_item(home, "q.pdf", text), ctx)
+    assert c.target == target.absolute() and len(fake.requests) == 1
+
+
+def test_non_course_target_not_checked(course_clf, fake, ctx, home):
+    target = home / "Documents/Belgeler"
+    fake.responses = [answer(entry_index(course_clf, ctx, target))]
+    [c] = course_clf.classify(make_item(home, "q.pdf", TKG_TEXT), ctx)
+    assert c.target == target.absolute() and len(fake.requests) == 1
+
+
+def test_nested_copied_path_keeps_last_new_segment(course_clf, fake, ctx, home):
+    okul = home / "Documents/Okul"
+    root = entry_index(course_clf, ctx, okul)
+    fake.responses = [answer(root, "low", sub="Okul / Ayrik Matematik / Örgütlerde Grup Kavramı")]
+    [c] = course_clf.classify(make_item(home, "t.pdf", TKG_TEXT), ctx)
+    assert c.target == (okul / "Örgütlerde Grup Kavramı").absolute() and c.new_folder
+
+
+def test_strip_root_prefix_rules():
+    e = llm_mod.TargetEntry(Path("/h/Okul"), "Okul", allows_new=True)
+    sib = ("Ayrik Matematik",)
+    assert llm_mod.strip_root_prefix("Okul / X", e, sib) == "X"
+    assert llm_mod.strip_root_prefix("Okul / Ayrik Matematik / X", e, sib) == "X"
+    assert llm_mod.strip_root_prefix("Baska / X", e, sib) == "Baska / X"
+    assert llm_mod.strip_root_prefix("Okul / Y / X", e, sib) == "Okul / Y / X"
+
+
+def test_exam_word_folder_names_not_grounded():
+    assert not llm_mod.grounded("Vize 1", "vize 1 soru cozumleri")
+    assert llm_mod.grounded("Takım Kurma ve Geliştirme", "takim kurma ve gelistirme grup")

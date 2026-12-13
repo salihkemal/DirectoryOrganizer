@@ -373,3 +373,19 @@ def test_classifier_exception_does_not_crash(settings, ctx):
     item = _item(write(settings.watch_dir / "x.txt", "hello"))
     d = classify_item(item, [Boom("rules", [])], ctx)
     assert d.action == Action.SKIP and "kaboom" in d.note
+
+
+
+def test_low_confidence_new_folder_is_suggested_not_reviewed(settings, ctx):
+    from organizer.core.models import Action, Candidate, FileItem, ItemKind
+    from organizer.core.pipeline import decide
+
+    home = settings.watch_dir.parent
+    it = FileItem(path=settings.watch_dir / "a.pdf", kind=ItemKind.FILE,
+                  members=[settings.watch_dir / "a.pdf"], size=1, mtime=0.0, extension="pdf",
+                  stem="a")
+    new = Candidate(home / "Documents/Okul/Yeni Ders", 0.4, "llm", "llm", new_folder=True)
+    d = decide(it, [new], ctx)
+    assert d.action == Action.SUGGEST and d.target == new.target
+    old = Candidate(home / "Documents/Belgeler", 0.4, "llm", "llm")
+    assert decide(it, [old], ctx).action == Action.REVIEW

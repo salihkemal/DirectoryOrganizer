@@ -10,12 +10,15 @@
     organizer undo [--last N]          # son N taşıma grubunu geri alır
     organizer undo --batch ID          # belirli bir batch'i geri alır (bildirimdeki [Geri al])
     organizer ground-truth [KLASÖR]    # eval için doldurulacak şablon üretir
+    organizer watch [--dry-run]        # Downloads'ı izler, yeni gelenleri işler (F2)
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
+import signal
 import subprocess
 import sys
 from collections import Counter
@@ -25,6 +28,7 @@ from pathlib import Path
 import yaml
 
 from organizer.classifiers.base import Context
+from organizer.core.apply import apply_decisions, split
 from organizer.core.config import ConfigError, Settings, expand, load_settings
 from organizer.core.extract import extract, split_extension
 from organizer.core.grouping import scan as scan_dir
@@ -34,6 +38,7 @@ from organizer.core.mover import MoveError, execute, undo_batch
 from organizer.core.pipeline import run
 from organizer.core.queue import (
     ACCEPTED,
+    PENDING,
     CORRECTED,
     REJECTED,
     STALE,
@@ -170,8 +175,7 @@ def cmd_scan(args, settings) -> int:
         print("Dry-run: hiçbir dosyaya dokunulmadı. Uygulamak için --apply.")
         return 0
 
-    todo = [d for d in decisions if d.action in (Action.MOVE, Action.REVIEW) and d.target]
-    suggest = [d for d in decisions if d.action == Action.SUGGEST and d.target]
+    todo, suggest = split(decisions)
     if not todo:
         print("Uygulanacak taşıma yok.")
         if not suggest:
@@ -183,34 +187,54 @@ def cmd_scan(args, settings) -> int:
             print("İptal edildi.")
             return 1
     notifier = Notifier(settings, enabled=not args.no_notify, runner=args.notify_runner)
-    journal = Journal(settings.journal_path)
-    failed = 0
-    moved: list[MovedItem] = []
-    if todo:
-        run_id = journal.start_run("scan", watch_dir)
-        for d in todo:
-            try:
-                moves = execute(d.item, d.target, journal=journal, run_id=run_id,
-                                candidate=d.chosen, dry_run=False)
-                print(f"✓ {d.item.name} → {_short_home(moves[0].dst)}")
-                moved.append(MovedItem(d.item.name, moves[0].dst, moves[0].batch))
-            except MoveError as e:
-                failed += 1
-                print(f"✗ {e}", file=sys.stderr)
-    journal.close()
-
-    new = 0
+    res = apply_decisions(
+        decisions, settings, mode="scan", watch_dir=watch_dir, describe=describe,
+        on_move=lambda name, dst: print(f"✓ {name} → {_short_home(dst)}"),
+        on_error=lambda msg: print(f"✗ {msg}", file=sys.stderr),
+    )
     if suggest:
-        with SuggestionQueue(settings.journal_path) as q:
-            for d in suggest:
-                _, is_new = q.enqueue(d, info=describe(d.item))
-                new += is_new
-            pending = q.pending_count()
-        print(f"{new} yeni öneri kuyruğa eklendi; bekleyen: {pending}  (organizer review)")
-    notifier.moves(moved)
-    if new:
-        notifier.suggestions(pending)
-    return 1 if failed else 0
+        print(f"{res.new_suggestions} yeni öneri kuyruğa eklendi; bekleyen: {res.pending}  (organizer review)")
+    _notify(notifier, res)
+    return 1 if res.failed else 0
+
+
+NEW_FOLDER_NOTIFY_MAX = 3  # bundan fazlaysa tek tek değil genel öneri bildirimi
+
+
+def _notify(notifier: Notifier, res) -> None:
+    notifier.moves([MovedItem(name, dst, batch) for name, dst, batch in res.moved])
+    shown = 0
+    if 0 < len(res.new_folder) <= NEW_FOLDER_NOTIFY_MAX:
+        for sid, name, target in res.new_folder:
+            notifier.new_folder(sid, name, target)
+        shown = len(res.new_folder)
+    if res.new_suggestions > shown:
+        notifier.suggestions(res.pending)
+
+
+def cmd_watch(args, settings) -> int:
+    from organizer.core.watcher import Watcher
+
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    if args.poll is not None:
+        settings.watcher.poll_seconds = args.poll
+    if not settings.watch_dir.is_dir():
+        print(f"izlenecek klasör yok: {settings.watch_dir}", file=sys.stderr)
+        return 2
+    notifier = Notifier(settings, enabled=not (args.no_notify or args.dry_run),
+                        runner=args.notify_runner)
+    w = Watcher(settings, apply=not args.dry_run, backlog=args.backlog, describe=describe,
+                out=lambda s: print(s, flush=True), on_applied=lambda r: _notify(notifier, r),
+                isolate=not args.in_process)
+
+    def _stop(signum, frame):
+        print("Durduruluyor…", flush=True)
+        w.stop()
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, _stop)
+    w.run(max_ticks=args.max_ticks)
+    return 0
 
 
 def cmd_extract(args, settings) -> int:
@@ -551,9 +575,21 @@ class ReviewSession:
 def cmd_review(args, settings) -> int:
     if not settings.journal_path.exists():
         print("Bekleyen öneri yok.")
-        return 0
+        return 1 if args.accept is not None else 0
     journal = Journal(settings.journal_path)
     queue = SuggestionQueue(settings.journal_path)
+    if args.accept is not None:  # bildirimdeki [Oluştur ve taşı]: tek öneriyi sormadan onayla
+        try:
+            s = queue.get(args.accept)
+            if s is None or s.status != PENDING:
+                print(f"Bekleyen öneri bulunamadı: {args.accept}")
+                return 1
+            sess = ReviewSession(settings, queue, journal, out=print)
+            sess.do_accept(s)
+            return 0 if sess.stats["accepted"] else 1
+        finally:
+            queue.close()
+            journal.close()
     try:
         sess = ReviewSession(settings, queue, journal, ask=args.input_fn, out=args.output_fn)
         stats = sess.run()
@@ -608,6 +644,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_scan)
 
     r = sub.add_parser("review", help="öneri kuyruğunu gözden geçir")
+    r.add_argument("--accept", type=int, metavar="ID",
+                   help="tek bir öneriyi sormadan onayla (bildirim düğmesi)")
     r.set_defaults(func=cmd_review)
 
     e = sub.add_parser("extract", help="tek dosyanın çıkarılan bilgisini göster")
@@ -625,6 +663,16 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--batch", action="append", metavar="ID",
                    help="belirli batch'i geri al (tam id veya tekil önek; tekrarlanabilir)")
     u.set_defaults(func=cmd_undo)
+
+    w = sub.add_parser("watch", help="Downloads'ı izle, yeni gelen öğeleri işle")
+    w.add_argument("--dry-run", action="store_true", help="karar ver ama dokunma")
+    w.add_argument("--backlog", action="store_true",
+                   help="başlarken klasörde olan öğeleri de işle (varsayılan: yok say)")
+    w.add_argument("--no-notify", action="store_true", help="masaüstü bildirimi gösterme")
+    w.add_argument("--poll", type=float, help="kontrol aralığı, sn (settings: watcher.poll_seconds)")
+    w.add_argument("--in-process", action="store_true", help=argparse.SUPPRESS)  # testler için
+    w.add_argument("--max-ticks", type=int, help=argparse.SUPPRESS)  # testler için
+    w.set_defaults(func=cmd_watch)
 
     g = sub.add_parser("ground-truth", help="eval şablonu üret")
     g.add_argument("dir", nargs="?")
